@@ -27,8 +27,8 @@ function winLevel(state: GameState): void {
 test('target curve: 8, 10, 13, 15, then boss at 5', () => {
     assert.deepEqual([1, 2, 3, 4, 6, 7].map(normalTarget), [8, 10, 13, 15, 20, 23]);
     assert.equal(normalTarget(5), 18);
-    assert.equal(targetScore(5), 23);
-    assert.equal(targetScore(10), Math.ceil(normalTarget(10) * 1.25));
+    assert.equal(targetScore(5), 18, 'boss levels use the normal target; the rule is the challenge');
+    assert.equal(targetScore(10), normalTarget(10));
     assert.ok(isBossLevel(5) && isBossLevel(10) && !isBossLevel(4));
 });
 
@@ -127,7 +127,7 @@ test('boss level fixes a rule on entry; no-reroll gives 0 rerolls', () => {
     s.startLevel('no-reroll');
     assert.equal(s.bossRule, 'no-reroll');
     assert.equal(s.rerollsLeft, 0);
-    assert.equal(s.getTargetScore(), 23);
+    assert.equal(s.getTargetScore(), 18);
     s.level = 6;
     s.startLevel();
     assert.equal(s.bossRule, null);
@@ -145,7 +145,7 @@ test('max-zero boss rule applies during resolve and boss win pays the bonus', ()
     [6, 6, 5, 5, 5].forEach((v, i) => setValue(s.dice[i], v));
     s.dice.forEach(d => s.arrangeDie(d));
     assert.equal(s.resolve()?.totalScore, 15);
-    s.currentScore = 23; // force the win to check the reward
+    s.currentScore = 18; // force the win to check the reward
     assert.equal(s.finishLevel()?.reward?.boss, 5);
 });
 

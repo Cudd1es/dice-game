@@ -13,7 +13,8 @@ export const STARTING_DICE = 3;
 export const MAX_DICE = 6;
 export const REROLLS_PER_LEVEL = 2;
 export const BOSS_INTERVAL = 5;
-export const BOSS_TARGET_FACTOR = 1.25;
+// Boss levels are hard through their rule alone; simulation showed x1.25 made level 5 a wall (~19% win).
+export const BOSS_TARGET_FACTOR = 1.0;
 export const WIN_BASE_GOLD = 10;
 export const OVERSCORE_STEP = 4;
 export const BOSS_BONUS_GOLD = 5;

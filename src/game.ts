@@ -213,7 +213,7 @@ export class Game {
         // While the shop is open the level has already advanced; only show the rule once it is fixed.
         if (s.bossRule && s.phase !== 'shop') {
             banner.classList.remove('hidden');
-            banner.textContent = `Boss level! Target ${s.getTargetScore()} (x1.25). Rule: ${BOSS_RULE_TEXT[s.bossRule]}`;
+            banner.textContent = `Boss level! Target ${s.getTargetScore()}. Rule: ${BOSS_RULE_TEXT[s.bossRule]}`;
         } else {
             banner.classList.add('hidden');
             banner.textContent = '';
