@@ -109,6 +109,14 @@ export class GameState {
         this.phase = 'rolling';
     }
 
+    // Debug/helper: add a die outside the shop; it is rolled with the injected rng when dice are on the board.
+    addDie(die: Die): boolean {
+        if (this.dice.length >= MAX_DICE) return false;
+        this.dice.push(die);
+        if (this.phase === 'arranging') die.roll(this.rng);
+        return true;
+    }
+
     getTargetScore(): number {
         return targetScore(this.level);
     }
@@ -228,7 +236,7 @@ export class GameState {
 
         if (item.kind === 'faceUpgrade') {
             if (isCopyDie(target)) return { ok: false, reason: 'Copy Die faces cannot be upgraded' };
-            if (faceIndex === null || faceIndex < 0 || faceIndex >= target.faces.length) {
+            if (faceIndex === null || !Number.isInteger(faceIndex) || faceIndex < 0 || faceIndex >= target.faces.length) {
                 return { ok: false, reason: 'Choose a face first' };
             }
             this.gold -= item.price;

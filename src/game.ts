@@ -76,8 +76,8 @@ export class Game {
         if (!result) return;
         const token = this.runToken;
         this.renderBoard();
-        await this.resolutionRenderer.showResolution(result.steps, result.totalScore);
-        if (token !== this.runToken) return;
+        const finished = await this.resolutionRenderer.showResolution(result.steps, result.totalScore);
+        if (!finished || token !== this.runToken) return;
 
         const outcome = this.state.finishLevel();
         if (!outcome) return;
@@ -280,13 +280,10 @@ export class Game {
             console.error(`Unknown dice type: ${kind}. Valid types: ${valid.join(', ')}`);
             return;
         }
-        if (this.state.dice.length >= MAX_DICE) {
+        if (!this.state.addDie(createDie(kind as DieKind))) {
             console.warn(`Dice limit reached (${MAX_DICE})`);
             return;
         }
-        const die = createDie(kind as DieKind);
-        this.state.dice.push(die);
-        if (this.state.phase === 'arranging') die.roll(defaultRng);
         this.renderBoard();
     }
 

@@ -7,7 +7,7 @@ import {
 import { Shop } from '../src/shop.ts';
 import { createDie } from '../src/dice.ts';
 import { mulberry32 } from '../src/rng.ts';
-import { setValue } from './helpers.ts';
+import { setValue, sequenceRng } from './helpers.ts';
 
 function rolledState(values: number[] = [6, 6, 6]): GameState {
     const state = new GameState(mulberry32(1));
@@ -94,7 +94,10 @@ test('reroll rerolls only selected tray dice and uses one charge', () => {
     assert.equal(s.reroll([]), false, 'empty selection is rejected');
     assert.equal(s.reroll([a, a]), false, 'duplicates are rejected');
     assert.equal(s.rerollsLeft, 2);
+    s.setRng(sequenceRng([0.99]));
     assert.ok(s.reroll([a, b]));
+    assert.equal(a.getCurrentValue(), 6, 'selected dice are actually rerolled');
+    assert.equal(b.getCurrentValue(), 6);
     assert.equal(s.rerollsLeft, 1);
     assert.equal(c.getCurrentValue(), 1, 'unselected die is unchanged');
     assert.ok(s.reroll([a]));
@@ -178,7 +181,11 @@ test('face upgrade raises one face and refuses Copy Die', () => {
     const shop = new Shop();
     const upgrade = shop.createOffer('faceUpgrade', 1);
     const die = s.dice[0];
+    const before = s.gold;
     assert.equal(s.buyItem(upgrade, die.id, null).ok, false, 'face required');
+    assert.equal(s.buyItem(upgrade, die.id, 0.5).ok, false, 'face index must be an integer');
+    assert.equal(s.buyItem(upgrade, die.id, 6).ok, false, 'face index out of range');
+    assert.equal(s.gold, before);
     assert.ok(s.buyItem(upgrade, die.id, 5).ok);
     assert.equal(die.faces[5].getValue(), 7);
 
@@ -198,4 +205,15 @@ test('refresh charges the escalating cost only in the shop', () => {
     s.payRefresh();
     assert.equal(s.gold, 100 - 3 - 5);
     assert.equal(s.getRefreshCost(), 8);
+});
+
+test('addDie respects the cap and rolls with the injected rng on the board', () => {
+    const s = new GameState(mulberry32(1));
+    s.rollAllDice();
+    s.setRng(sequenceRng([0.1, 0.9]));
+    const double = createDie('double');
+    assert.ok(s.addDie(double));
+    assert.equal(double.getCurrentValue(), 6, 'both samples come from the injected rng');
+    while (s.dice.length < MAX_DICE) s.addDie(createDie('standard'));
+    assert.equal(s.addDie(createDie('standard')), false);
 });

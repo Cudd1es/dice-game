@@ -9,14 +9,20 @@ export class ResolutionRenderer {
         this.container = document.getElementById(containerId)!;
     }
 
-    async showResolution(steps: ResolutionStep[], totalScore: number): Promise<void> {
+    // Bumped by clear(); a running animation stops when it no longer matches.
+    private generation = 0;
+
+    // Resolves to false if the animation was cancelled by clear().
+    async showResolution(steps: ResolutionStep[], totalScore: number): Promise<boolean> {
+        const generation = ++this.generation;
         this.container.innerHTML = '';
         this.container.classList.add('active');
 
         for (let i = 0; i < steps.length; i++) {
-            const step = steps[i];
-            await this.showStep(step, i + 1);
+            await this.showStep(steps[i], i + 1);
+            if (generation !== this.generation) return false;
             await this.delay(600);
+            if (generation !== this.generation) return false;
         }
 
         // Show total
@@ -25,6 +31,7 @@ export class ResolutionRenderer {
         totalEl.innerHTML = `<strong>Total Score: ${totalScore}</strong>`;
         this.container.appendChild(totalEl);
         await this.animateIn(totalEl);
+        return generation === this.generation;
     }
 
     private async showStep(step: ResolutionStep, position: number): Promise<void> {
@@ -98,6 +105,7 @@ export class ResolutionRenderer {
     }
 
     clear(): void {
+        this.generation++;
         this.container.innerHTML = '';
         this.container.classList.remove('active');
     }
