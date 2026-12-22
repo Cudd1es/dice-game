@@ -1,8 +1,14 @@
 // src/modifiers.ts
-import type { Modifier, ModifierContext } from './types';
+import type { Die, Modifier, ModifierContext } from './types.ts';
+
+// Highest face value of a die, or null if the die has no natural maximum (Copy Die).
+export function maxFaceValue(die: Die): number | null {
+    if (die.kind === 'copy') return null;
+    return Math.max(...die.faces.map(f => f.getValue()));
+}
 
 export class AddModifier implements Modifier {
-    type: 'add' = 'add';
+    type = 'add' as const;
     name: string;
     description: string;
     amount: number;
@@ -19,7 +25,7 @@ export class AddModifier implements Modifier {
 }
 
 export class MultiplyModifier implements Modifier {
-    type: 'multiply' = 'multiply';
+    type = 'multiply' as const;
     name: string;
     description: string;
     factor: number;
@@ -31,12 +37,12 @@ export class MultiplyModifier implements Modifier {
     }
 
     apply(context: ModifierContext): number {
-        return context.currentValue * this.factor;
+        return Math.floor(context.currentValue * this.factor);
     }
 }
 
 export class NextAddModifier implements Modifier {
-    type: 'next' = 'next';
+    type = 'next' as const;
     name: string;
     description: string;
     amount: number;
@@ -54,7 +60,7 @@ export class NextAddModifier implements Modifier {
 }
 
 export class GlobalMultiplyModifier implements Modifier {
-    type: 'global' = 'global';
+    type = 'global' as const;
     name: string;
     description: string;
     factor: number;
@@ -71,9 +77,9 @@ export class GlobalMultiplyModifier implements Modifier {
     }
 }
 
-// Stack Modifier: Each subsequent die gets increasing bonus
+// Each die after this one gets an increasing bonus (+1, +2, +3 ...).
 export class StackAddModifier implements Modifier {
-    type: 'stack' = 'stack';
+    type = 'stack' as const;
     name: string;
     description: string;
     increment: number;
@@ -81,7 +87,7 @@ export class StackAddModifier implements Modifier {
     constructor(increment: number) {
         this.increment = increment;
         this.name = `Stack+${increment}`;
-        this.description = `Each die after this gets +${increment} more (+1, +2, +3...)`;
+        this.description = `Each later die gets +${increment} more than the last (+1, +2, +3...)`;
     }
 
     apply(context: ModifierContext): number {
@@ -90,34 +96,33 @@ export class StackAddModifier implements Modifier {
     }
 }
 
-// Conditional Modifier: If NEXT die is even, next die x2
+// Conditional modifiers register a condition that is checked against the NEXT die's
+// rolled value when that die resolves (so Copy Die values are known by then).
 export class IfEvenNextMultiply implements Modifier {
-    type: 'conditional' = 'conditional';
+    type = 'conditional' as const;
     name: string;
     description: string;
     factor: number;
 
     constructor(factor: number = 2) {
         this.factor = factor;
-        this.name = `Next Even→x${factor}`;
-        this.description = `If NEXT die is EVEN, it gets x${factor}`;
+        this.name = `Next Even->x${factor}`;
+        this.description = `If the NEXT die rolled an even value, it gets x${factor}`;
     }
 
     apply(context: ModifierContext): number {
-        const nextDie = context.allDice[context.dieIndex + 1];
-        if (nextDie) {
-            const nextValue = nextDie.getCurrentValue();
-            if (nextValue % 2 === 0) {
-                context.chainState.nextMultiplier *= this.factor;
-            }
-        }
+        context.chainState.pendingConditions.push({
+            source: this.name,
+            test: (_die, raw) => raw % 2 === 0,
+            bonus: 0,
+            multiplier: this.factor
+        });
         return context.currentValue;
     }
 }
 
-// Conditional Modifier: If NEXT die >= 4, next die +3
 export class IfHighNextAdd implements Modifier {
-    type: 'conditional' = 'conditional';
+    type = 'conditional' as const;
     name: string;
     description: string;
     threshold: number;
@@ -126,64 +131,43 @@ export class IfHighNextAdd implements Modifier {
     constructor(threshold: number = 4, bonus: number = 3) {
         this.threshold = threshold;
         this.bonus = bonus;
-        this.name = `Next≥${threshold}→+${bonus}`;
-        this.description = `If NEXT die is ${threshold}+, it gets +${bonus}`;
+        this.name = `Next>=${threshold}->+${bonus}`;
+        this.description = `If the NEXT die rolled ${threshold} or more, it gets +${bonus}`;
     }
 
     apply(context: ModifierContext): number {
-        const nextDie = context.allDice[context.dieIndex + 1];
-        if (nextDie) {
-            const nextValue = nextDie.getCurrentValue();
-            if (nextValue >= this.threshold) {
-                context.chainState.nextBonus += this.bonus;
-            }
-        }
+        context.chainState.pendingConditions.push({
+            source: this.name,
+            test: (_die, raw) => raw >= this.threshold,
+            bonus: this.bonus,
+            multiplier: 1
+        });
         return context.currentValue;
     }
 }
 
-// Conditional Modifier: If NEXT die is max (6), next die x3
 export class IfMaxNextMultiply implements Modifier {
-    type: 'conditional' = 'conditional';
+    type = 'conditional' as const;
     name: string;
     description: string;
     factor: number;
 
     constructor(factor: number = 3) {
         this.factor = factor;
-        this.name = `Next Max→x${factor}`;
-        this.description = `If NEXT die is 6, it gets x${factor}`;
+        this.name = `Next Max->x${factor}`;
+        this.description = `If the NEXT die rolled its highest face, it gets x${factor} (never for Copy Die)`;
     }
 
     apply(context: ModifierContext): number {
-        const nextDie = context.allDice[context.dieIndex + 1];
-        if (nextDie) {
-            const nextValue = nextDie.getCurrentValue();
-            // Check if next value equals the max possible (assuming standard die)
-            if (nextValue === 6) {
-                context.chainState.nextMultiplier *= this.factor;
-            }
-        }
-        return context.currentValue;
-    }
-}
-
-// Face Upgrade Modifier: Permanently increases a specific face of a die by 1
-// This modifier triggers a face selection UI when bought
-export class FaceUpgradeModifier implements Modifier {
-    type: 'faceUpgrade' = 'faceUpgrade';
-    name: string;
-    description: string;
-    upgradeAmount: number;
-
-    constructor(upgradeAmount: number = 1) {
-        this.upgradeAmount = upgradeAmount;
-        this.name = `Face Upgrade +${upgradeAmount}`;
-        this.description = `Permanently upgrade a chosen face by +${upgradeAmount}`;
-    }
-
-    // This apply method doesn't change current value
-    apply(context: ModifierContext): number {
+        context.chainState.pendingConditions.push({
+            source: this.name,
+            test: (die, raw) => {
+                const max = maxFaceValue(die);
+                return max !== null && raw === max;
+            },
+            bonus: 0,
+            multiplier: this.factor
+        });
         return context.currentValue;
     }
 }

@@ -1,5 +1,6 @@
 // src/ui/resolutionRenderer.ts
-import type { ResolutionStep } from '../types';
+import type { ResolutionStep } from '../types.ts';
+import type { LevelOutcome } from '../gameState.ts';
 
 export class ResolutionRenderer {
     private container: HTMLElement;
@@ -33,7 +34,7 @@ export class ResolutionRenderer {
         // Die header
         const header = document.createElement('div');
         header.className = 'step-header';
-        header.innerHTML = `<span class="step-pos">#${position}</span> Die: <span class="step-value">${step.originalValue}</span>`;
+        header.innerHTML = `<span class="step-pos">#${position}</span> ${step.dieName}: <span class="step-value">${step.originalValue}</span>`;
         stepEl.appendChild(header);
 
         // Effects
@@ -78,6 +79,22 @@ export class ResolutionRenderer {
 
     private delay(ms: number): Promise<void> {
         return new Promise(resolve => setTimeout(resolve, ms));
+    }
+
+    showOutcome(outcome: LevelOutcome): void {
+        const el = document.createElement('div');
+        el.className = `resolution-outcome ${outcome.won ? 'won' : 'lost'}`;
+        if (outcome.won && outcome.reward) {
+            const r = outcome.reward;
+            const parts = [`base ${r.base}`];
+            if (r.overscore > 0) parts.push(`overscore ${r.overscore}`);
+            if (r.rerolls > 0) parts.push(`unused rerolls ${r.rerolls}`);
+            if (r.boss > 0) parts.push(`boss ${r.boss}`);
+            el.textContent = `Cleared! ${outcome.score} / ${outcome.target}. Gold +${r.total} (${parts.join(', ')})`;
+        } else {
+            el.textContent = `Failed: ${outcome.score} / ${outcome.target}`;
+        }
+        this.container.appendChild(el);
     }
 
     clear(): void {

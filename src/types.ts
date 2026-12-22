@@ -1,10 +1,21 @@
 // src/types.ts
+import type { Rng } from './rng.ts';
+
+// A condition registered by a die that is checked when the NEXT die resolves.
+export interface PendingCondition {
+    source: string;
+    test(nextDie: Die, rawValue: number): boolean;
+    bonus: number;
+    multiplier: number;
+}
+
 export interface ChainState {
     nextBonus: number;
-    nextMultiplier: number;      // Multiplier for next die (from conditional modifiers)
+    nextMultiplier: number;
     globalMultiplier: number;
-    stackBonus: number;          // Current stack bonus value
-    stackIncrement: number;      // How much stack increases per die
+    stackBonus: number;
+    stackIncrement: number;
+    pendingConditions: PendingCondition[];
 }
 
 export interface ModifierContext {
@@ -16,25 +27,40 @@ export interface ModifierContext {
 
 export interface ResolutionStep {
     dieId: string;
+    dieName: string;
     originalValue: number;
     appliedEffects: AppliedEffect[];
     finalValue: number;
 }
 
 export interface AppliedEffect {
-    source: string;  // e.g., "Chain: +2", "Modifier: x2"
+    source: string;
     valueBefore: number;
     valueAfter: number;
 }
 
+export type DieKind =
+    | 'standard'
+    | 'even'
+    | 'extreme'
+    | 'quad'
+    | 'lucky7'
+    | 'risky'
+    | 'double'
+    | 'copy'
+    | 'chain';
+
 export interface Die {
     id: string;
+    kind: DieKind;
+    name: string;
     faces: DieFace[];
     modifiers: Modifier[];
     currentFaceIndex: number;
+    hasRolled: boolean;
     getCurrentFace(): DieFace;
     getCurrentValue(): number;
-    roll(): DieFace;
+    roll(rng: Rng): DieFace;
 }
 
 export interface DieFace {
@@ -43,11 +69,15 @@ export interface DieFace {
     getValue(): number;
 }
 
+export type ModifierType = 'add' | 'multiply' | 'next' | 'global' | 'stack' | 'conditional';
+
 export interface Modifier {
-    type: 'add' | 'multiply' | 'next' | 'global' | 'stack' | 'conditional' | 'faceUpgrade';
+    type: ModifierType;
     name: string;
     description: string;
     apply(context: ModifierContext): number;
 }
 
 export type GamePhase = 'rolling' | 'arranging' | 'resolving' | 'shop' | 'gameover';
+
+export type BossRule = 'no-reroll' | 'max-zero';

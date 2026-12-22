@@ -1,30 +1,51 @@
 // src/resolver.ts
-import type { Die, ChainState, ResolutionStep, AppliedEffect } from './types';
-import { CopyDie } from './dice';
+import type { Die, ChainState, ResolutionStep, AppliedEffect, Modifier } from './types.ts';
+import { CopyDie } from './dice.ts';
 
 export interface ResolutionResult {
     totalScore: number;
     steps: ResolutionStep[];
 }
 
+export interface ResolveOptions {
+    // Boss rule: the die (or tied dice) with the highest rolled value scores from 0.
+    // Copy Die is excluded from the comparison.
+    maxZero?: boolean;
+}
+
+export function createChainState(): ChainState {
+    return {
+        nextBonus: 0,
+        nextMultiplier: 1,
+        globalMultiplier: 1,
+        stackBonus: 0,
+        stackIncrement: 0,
+        pendingConditions: []
+    };
+}
+
+// Ids of the dice affected by the max-zero boss rule.
+export function findMaxZeroTargets(dice: Die[]): Set<string> {
+    const candidates = dice.filter(d => !(d instanceof CopyDie));
+    if (candidates.length === 0) return new Set();
+    const max = Math.max(...candidates.map(d => d.getCurrentValue()));
+    return new Set(candidates.filter(d => d.getCurrentValue() === max).map(d => d.id));
+}
+
+const PROPAGATING_TYPES = new Set(['next', 'global', 'stack', 'conditional']);
+
 export class ChainResolver {
-    resolve(arrangedDice: Die[]): ResolutionResult {
-        const chainState: ChainState = {
-            nextBonus: 0,
-            nextMultiplier: 1,
-            globalMultiplier: 1,
-            stackBonus: 0,
-            stackIncrement: 0
-        };
+    resolve(arrangedDice: Die[], options: ResolveOptions = {}): ResolutionResult {
+        const chainState = createChainState();
+        const zeroTargets = options.maxZero ? findMaxZeroTargets(arrangedDice) : new Set<string>();
 
         let totalScore = 0;
         const steps: ResolutionStep[] = [];
-        let previousFinalValue = 1; // Default for first position Copy Die
+        let previousFinalValue: number | null = null;
 
         for (let i = 0; i < arrangedDice.length; i++) {
             const die = arrangedDice[i];
 
-            // Handle Copy Die - set copied value before getting current value
             if (die instanceof CopyDie) {
                 die.setCopiedValue(previousFinalValue);
             }
@@ -32,100 +53,67 @@ export class ChainResolver {
             const originalValue = die.getCurrentValue();
             let value = originalValue;
             const appliedEffects: AppliedEffect[] = [];
+            const record = (source: string, before: number, after: number) => {
+                appliedEffects.push({ source, valueBefore: before, valueAfter: after });
+            };
 
-            // Apply incoming chain bonus
+            if (zeroTargets.has(die.id)) {
+                record('Boss: highest roll scores 0', value, 0);
+                value = 0;
+            }
+
+            // Conditions registered by the previous die, checked against this die's rolled value.
+            for (const condition of chainState.pendingConditions) {
+                if (condition.test(die, originalValue)) {
+                    chainState.nextBonus += condition.bonus;
+                    chainState.nextMultiplier *= condition.multiplier;
+                }
+            }
+            chainState.pendingConditions = [];
+
             if (chainState.nextBonus !== 0) {
                 const before = value;
                 value += chainState.nextBonus;
-                appliedEffects.push({
-                    source: `Chain: +${chainState.nextBonus}`,
-                    valueBefore: before,
-                    valueAfter: value
-                });
+                record(`Chain: +${chainState.nextBonus}`, before, value);
                 chainState.nextBonus = 0;
             }
 
-            // Apply incoming chain multiplier (from conditional modifiers)
             if (chainState.nextMultiplier !== 1) {
                 const before = value;
                 value = Math.floor(value * chainState.nextMultiplier);
-                appliedEffects.push({
-                    source: `Chain: x${chainState.nextMultiplier}`,
-                    valueBefore: before,
-                    valueAfter: value
-                });
+                record(`Chain: x${chainState.nextMultiplier}`, before, value);
                 chainState.nextMultiplier = 1;
             }
 
-            // Apply global multiplier
             if (chainState.globalMultiplier !== 1) {
                 const before = value;
                 value = Math.floor(value * chainState.globalMultiplier);
-                appliedEffects.push({
-                    source: `Chain: x${chainState.globalMultiplier}`,
-                    valueBefore: before,
-                    valueAfter: value
-                });
+                record(`Global: x${chainState.globalMultiplier}`, before, value);
             }
 
-            // Apply stack bonus (increases each die)
             if (chainState.stackBonus > 0) {
                 const before = value;
                 value += chainState.stackBonus;
-                appliedEffects.push({
-                    source: `Stack: +${chainState.stackBonus}`,
-                    valueBefore: before,
-                    valueAfter: value
-                });
-            }
-            // Apply die-level modifiers
-            for (const mod of die.modifiers) {
-                const before = value;
-                value = mod.apply({
-                    currentValue: value,
-                    dieIndex: i,
-                    allDice: arrangedDice,
-                    chainState
-                });
-                if (value !== before || mod.type === 'next' || mod.type === 'global' || mod.type === 'stack' || mod.type === 'conditional') {
-                    appliedEffects.push({
-                        source: `Die Mod: ${mod.name}`,
-                        valueBefore: before,
-                        valueAfter: value
-                    });
-                }
+                record(`Stack: +${chainState.stackBonus}`, before, value);
             }
 
-            // Apply face-level modifiers
-            const face = die.getCurrentFace();
-            for (const mod of face.modifiers) {
-                const before = value;
-                value = mod.apply({
-                    currentValue: value,
-                    dieIndex: i,
-                    allDice: arrangedDice,
-                    chainState
-                });
-                if (value !== before || mod.type === 'next' || mod.type === 'global' || mod.type === 'stack' || mod.type === 'conditional') {
-                    appliedEffects.push({
-                        source: `Face Mod: ${mod.name}`,
-                        valueBefore: before,
-                        valueAfter: value
-                    });
+            const applyAll = (mods: Modifier[], label: string) => {
+                for (const mod of mods) {
+                    const before = value;
+                    value = mod.apply({ currentValue: value, dieIndex: i, allDice: arrangedDice, chainState });
+                    if (value !== before || PROPAGATING_TYPES.has(mod.type)) {
+                        record(`${label}: ${mod.name}`, before, value);
+                    }
                 }
-            }
+            };
+            applyAll(die.modifiers, 'Die Mod');
+            applyAll(die.getCurrentFace().modifiers, 'Face Mod');
 
-            // Increase stack for next die (AFTER modifiers have potentially increased stackIncrement)
+            // Stack grows after this die's modifiers may have raised the increment.
             chainState.stackBonus += chainState.stackIncrement;
 
-            steps.push({
-                dieId: die.id,
-                originalValue,
-                appliedEffects,
-                finalValue: value
-            });
-
-            previousFinalValue = value; // Store for Copy Die
+            steps.push({ dieId: die.id, dieName: die.name, originalValue, appliedEffects, finalValue: value });
+            previousFinalValue = value;
             totalScore += value;
         }
 
