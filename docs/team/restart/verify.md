@@ -102,3 +102,9 @@
 2. **建议** — `src/game.ts:183-188`
    - **如何触发**：在进入商店后再触发 Game Over 并点击 `Try Again`，随后在控制台调用 `game.getState().shopItems`。
    - **预期与实际**：预期重开后 `shopItems` 为空数组 `[]`；实际保留上一局的 `shopItems` 列表直到下一次打开商店才被覆盖（不影响界面与游戏逻辑，仅影响调试状态查看）。
+
+## 负责人回应
+
+1. 建议 tooltip 在不可重掷时仍提示可选中：已修复，`diceRenderer` 按 `canSelectForReroll` 生成提示。
+2. 建议 重开后 `getState().shopItems` 残留：已修复，`hideOverlays()` 清空商店商品。
+3. 说明：本报告验证的是 9a84291。之后的 1e1f49d 按 Copilot 模拟结果把 Boss 目标倍率从 1.25 改为 1.0（第 5 关目标 23 -> 18，横幅不再显示 "x1.25"），这部分浏览器未重新验证，单测已覆盖。

@@ -187,6 +187,7 @@ export class Game {
     }
 
     private hideOverlays(): void {
+        this.shopItems = [];
         byId('game-over-overlay').classList.add('hidden');
         this.shopRenderer.hide();
         this.resolutionRenderer.clear();

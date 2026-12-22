@@ -132,7 +132,10 @@ export class DiceRenderer {
 
         const faces = die.kind === 'copy' ? 'copies previous die' : die.faces.map(f => f.getValue()).join(', ');
         const mods = die.modifiers.length > 0 ? `\nModifiers: ${die.modifiers.map(m => m.name).join(', ')}` : '';
-        const hint = location === 'pool' ? 'Click: select for reroll. Double-click or drag: place.' : 'Click: return to tray. Drag: reorder.';
+        const poolHint = this.callbacks.canSelectForReroll(die)
+            ? 'Click: select for reroll. Double-click or drag: place.'
+            : 'Double-click or drag: place.';
+        const hint = location === 'pool' ? poolHint : 'Click: return to tray. Drag: reorder.';
         el.title = `${die.name}\nFaces: ${faces}${mods}\n${hint}`;
 
         if (die.modifiers.length > 0) {
