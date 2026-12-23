@@ -108,3 +108,26 @@
 1. 建议 tooltip 在不可重掷时仍提示可选中：已修复，`diceRenderer` 按 `canSelectForReroll` 生成提示。
 2. 建议 重开后 `getState().shopItems` 残留：已修复，`hideOverlays()` 清空商店商品。
 3. 说明：本报告验证的是 9a84291。之后的 1e1f49d 按 Copilot 模拟结果把 Boss 目标倍率从 1.25 改为 1.0（第 5 关目标 23 -> 18，横幅不再显示 "x1.25"），这部分浏览器未重新验证，单测已覆盖。
+
+## 第 2 轮复查（db19027）
+
+- 日期：2026-12-22
+- 复查人：agy（QA）
+- 复查提交：`db19027`（`git reset --hard Cudd1es/restart-dice-game-project`）
+- 复查环境：Node `v26.14.0`、Vite `5.4.21`（`http://localhost:5173/`，启动前确认端口空闲，复查后已停止）；第 1–2 项在 Orca 内置浏览器与 Headless Chrome（CDP）均验证通过；因当前工作树非前台显示页导致 Orca WebView 暂停 `requestAnimationFrame`，第 3–5 项（含完整动画与网络/日志监听）在 Headless Chrome（`--headless=new`，`rAF` 正常触发）完成端到端验证。
+- 命令检查：`npm ci`（0）、`npm run build`（0，产物 `dist/assets/index-CaFRhqhz.js`）、`npm test`（44/44 通过，退出码 0）。
+- 总体结论：**1–4 项通过；第 5 项不通过（仅 `/favicon.ico` 404，属非阻塞建议，阻塞 0 项）**
+
+| 编号 | 复查项 | 结果 | 关键证据 |
+|---|---|---|---|
+| 1 | Boss 目标等于普通目标且横幅移除 `x1.25` | 通过 | `setLevel(5,'no-reroll')` / `setLevel(5,'max-zero')` 均显示 `Target: 18`，横幅分别为 `Boss level! Target 18. Rule: No rerolls this level` 与 `Boss level! Target 18. Rule: Your highest rolled die (all tied) scores from 0`；`setLevel(10,'no-reroll')` / `setLevel(10,'max-zero')` 均显示 `Target: 30`，均无 `x1.25` |
+| 2 | 托盘骰子悬停提示（`title`） | 通过 | 第 1 关 `rerollsLeft = 2` 时标准骰 `title` 末行为 `Click: select for reroll. Double-click or drag: place.`、Copy Die 为 `Double-click or drag: place.`；用完 2 次重掷后及 `setLevel(5,'no-reroll')`（`rerollsLeft = 0`）下，标准骰与 Copy Die 末行均为 `Double-click or drag: place.` |
+| 3 | Game Over → Try Again 后 `shopItems` 为 `[]` | 通过 | `openShopWith(['add','multiply'])` → 点 `Continue`（`shopItems` 长度 2）→ 掷 `[1,1,1]` 结算触发 `gameover`（`shopItems` 仍为 2）→ 点 `Try Again` 后 `game.getState().shopItems` 为 `[]`，且 `level = 1, gold = 10, phase = 'rolling'` |
+| 4 | 结算动画中途 `setLevel(2)` 取消旧动画 | 通过 | 第 1 关（`gold = 10`）掷 `[6,6,6]` 确认后 450ms（`midSteps = 1, midTotal = 0, phase = 'resolving'`）调用 `setLevel(2)`：立即清空 `#resolution-display` 并切至 `level = 2, phase = 'rolling'`；等待 4000ms（超过剩余动画与商店延迟）后 `#resolution-display` 仍为空、无旧步骤/总分、商店未弹出、`gold` 仍为 `10`；随后在第 2 关掷 `[4,5,6]` 正常完成 3 步结算（`Total Score: 15`，`Cleared! 15 / 10. Gold +13 (base 10, overscore 1, unused rerolls 2)`，`gold = 23`，`level = 3`，进入商店） |
+| 5 | `console.error = 0`、`pageerror = 0`、无 404 | 不通过（建议） | 全程 JS `console.error = 0`、`pageerror = 0`、全部 15 个应用资源（HTML/TS/CSS）返回 `200`；但 Chrome 自动请求 `GET http://localhost:5173/favicon.ico` 返回 `404`，并产生 1 条浏览器网络错误日志（`Failed to load resource: the server responded with a status of 404 (Not Found)`） |
+
+### 第 2 轮发现的问题
+
+1. **建议** — `index.html:1-8`
+   - **如何触发**：在 Chrome 中打开 `http://localhost:5173/`（或构建后预览页面）。
+   - **预期与实际**：预期页面无任何 404 请求与网络错误日志；实际 `index.html` 未声明 `<link rel="icon">` 且仓库无 `public/favicon.ico`，Chrome 自动请求 `/favicon.ico` 收到 `404` 并在 DevTools 记一条网络错误（加 `<link rel="icon" href="data:,">` 即可消除）。
