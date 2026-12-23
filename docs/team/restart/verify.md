@@ -131,3 +131,7 @@
 1. **建议** — `index.html:1-8`
    - **如何触发**：在 Chrome 中打开 `http://localhost:5173/`（或构建后预览页面）。
    - **预期与实际**：预期页面无任何 404 请求与网络错误日志；实际 `index.html` 未声明 `<link rel="icon">` 且仓库无 `public/favicon.ico`，Chrome 自动请求 `/favicon.ico` 收到 `404` 并在 DevTools 记一条网络错误（加 `<link rel="icon" href="data:,">` 即可消除）。
+
+### 负责人回应（第 2 轮）
+
+- 建议 `/favicon.ico` 404：已修复，`index.html` 加入空的内联 icon（`<link rel="icon" href="data:,">`），浏览器不再请求 `/favicon.ico`。此改动未经浏览器复验。
