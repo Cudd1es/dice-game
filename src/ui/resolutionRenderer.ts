@@ -1,5 +1,6 @@
 // src/ui/resolutionRenderer.ts
-import type { ResolutionStep } from '../types';
+import type { ResolutionStep } from '../types.ts';
+import type { LevelOutcome } from '../gameState.ts';
 
 export class ResolutionRenderer {
     private container: HTMLElement;
@@ -8,14 +9,20 @@ export class ResolutionRenderer {
         this.container = document.getElementById(containerId)!;
     }
 
-    async showResolution(steps: ResolutionStep[], totalScore: number): Promise<void> {
+    // Bumped by clear(); a running animation stops when it no longer matches.
+    private generation = 0;
+
+    // Resolves to false if the animation was cancelled by clear().
+    async showResolution(steps: ResolutionStep[], totalScore: number): Promise<boolean> {
+        const generation = ++this.generation;
         this.container.innerHTML = '';
         this.container.classList.add('active');
 
         for (let i = 0; i < steps.length; i++) {
-            const step = steps[i];
-            await this.showStep(step, i + 1);
+            await this.showStep(steps[i], i + 1);
+            if (generation !== this.generation) return false;
             await this.delay(600);
+            if (generation !== this.generation) return false;
         }
 
         // Show total
@@ -24,6 +31,7 @@ export class ResolutionRenderer {
         totalEl.innerHTML = `<strong>Total Score: ${totalScore}</strong>`;
         this.container.appendChild(totalEl);
         await this.animateIn(totalEl);
+        return generation === this.generation;
     }
 
     private async showStep(step: ResolutionStep, position: number): Promise<void> {
@@ -33,7 +41,7 @@ export class ResolutionRenderer {
         // Die header
         const header = document.createElement('div');
         header.className = 'step-header';
-        header.innerHTML = `<span class="step-pos">#${position}</span> Die: <span class="step-value">${step.originalValue}</span>`;
+        header.innerHTML = `<span class="step-pos">#${position}</span> ${step.dieName}: <span class="step-value">${step.originalValue}</span>`;
         stepEl.appendChild(header);
 
         // Effects
@@ -80,7 +88,24 @@ export class ResolutionRenderer {
         return new Promise(resolve => setTimeout(resolve, ms));
     }
 
+    showOutcome(outcome: LevelOutcome): void {
+        const el = document.createElement('div');
+        el.className = `resolution-outcome ${outcome.won ? 'won' : 'lost'}`;
+        if (outcome.won && outcome.reward) {
+            const r = outcome.reward;
+            const parts = [`base ${r.base}`];
+            if (r.overscore > 0) parts.push(`overscore ${r.overscore}`);
+            if (r.rerolls > 0) parts.push(`unused rerolls ${r.rerolls}`);
+            if (r.boss > 0) parts.push(`boss ${r.boss}`);
+            el.textContent = `Cleared! ${outcome.score} / ${outcome.target}. Gold +${r.total} (${parts.join(', ')})`;
+        } else {
+            el.textContent = `Failed: ${outcome.score} / ${outcome.target}`;
+        }
+        this.container.appendChild(el);
+    }
+
     clear(): void {
+        this.generation++;
         this.container.innerHTML = '';
         this.container.classList.remove('active');
     }

@@ -1,6 +1,8 @@
 // src/shop.ts
-import type { Die, Modifier } from './types';
-import { DieImpl, DoubleRollDie, CopyDie, ChainDie } from './dice';
+import type { DieKind, Modifier } from './types.ts';
+import type { Rng } from './rng.ts';
+import { defaultRng, pick } from './rng.ts';
+import { SPECIAL_DICE } from './dice.ts';
 import {
     AddModifier,
     MultiplyModifier,
@@ -9,134 +11,89 @@ import {
     StackAddModifier,
     IfEvenNextMultiply,
     IfHighNextAdd,
-    IfMaxNextMultiply,
-    FaceUpgradeModifier
-} from './modifiers';
+    IfMaxNextMultiply
+} from './modifiers.ts';
 
-export interface ShopItem {
-    type: 'modifier' | 'die';
-    item?: Modifier;
-    die?: Die;
-    name: string;
-    description: string;
-    price: number;
+export type ShopItem =
+    | { kind: 'modifier'; key: OfferKey; modifier: Modifier; name: string; description: string; price: number }
+    | { kind: 'faceUpgrade'; key: 'faceUpgrade'; amount: number; name: string; description: string; price: number }
+    | { kind: 'die'; key: DieKind; dieKind: DieKind; name: string; description: string; price: number };
+
+export type ModifierKey = 'add' | 'multiply' | 'next' | 'global' | 'stack' | 'ifEven' | 'ifHigh' | 'ifMax';
+export type OfferKey = ModifierKey | 'faceUpgrade';
+
+interface ModifierOffer {
+    key: ModifierKey;
+    create(level: number): Modifier;
+    price(level: number): number;
+}
+
+export const MODIFIER_OFFERS: readonly ModifierOffer[] = [
+    { key: 'add', create: level => new AddModifier(Math.ceil(level / 2) + 1), price: level => 5 + level },
+    { key: 'next', create: () => new NextAddModifier(3), price: level => 9 + level },
+    { key: 'ifHigh', create: () => new IfHighNextAdd(4, 3), price: level => 9 + level },
+    { key: 'ifEven', create: () => new IfEvenNextMultiply(2), price: level => 11 + level },
+    { key: 'stack', create: () => new StackAddModifier(1), price: level => 13 + level },
+    { key: 'multiply', create: () => new MultiplyModifier(2), price: level => 14 + level },
+    { key: 'ifMax', create: () => new IfMaxNextMultiply(3), price: level => 14 + level },
+    { key: 'global', create: () => new GlobalMultiplyModifier(1.5), price: level => 18 + level }
+];
+
+export const OFFER_KEYS: readonly OfferKey[] = [...MODIFIER_OFFERS.map(o => o.key), 'faceUpgrade'];
+
+export function faceUpgradePrice(level: number): number {
+    return 6 + level;
+}
+
+// Refresh cost: 3, 5, 8, 12, then +5 per further refresh.
+export function refreshCost(refreshCount: number): number {
+    const table = [3, 5, 8, 12];
+    if (refreshCount < table.length) return table[refreshCount];
+    return 12 + 5 * (refreshCount - (table.length - 1));
 }
 
 export class Shop {
+    private rng: Rng;
+
+    constructor(rng: Rng = defaultRng) {
+        this.rng = rng;
+    }
+
+    setRng(rng: Rng): void {
+        this.rng = rng;
+    }
+
     generateItems(level: number): ShopItem[] {
-        const items: ShopItem[] = [];
-
-        // Always offer 2-3 modifiers
-        items.push(this.randomModifier(level));
-        items.push(this.randomModifier(level));
-
-        // 50% chance for special die
-        if (Math.random() > 0.5) {
-            items.push(this.randomSpecialDie(level));
+        const items: ShopItem[] = [
+            this.createOffer(pick(this.rng, OFFER_KEYS), level),
+            this.createOffer(pick(this.rng, OFFER_KEYS), level)
+        ];
+        if (this.rng() >= 0.5) {
+            items.push(this.createDieOffer(pick(this.rng, SPECIAL_DICE).kind, level));
         }
-
         return items;
     }
 
-    private randomModifier(level: number): ShopItem {
-        const types = [
-            {
-                create: () => new AddModifier(Math.ceil(level / 2) + 1),
-                price: 4 + level,
-                name: (m: Modifier) => m.name,
-                desc: (m: Modifier) => m.description
-            },
-            {
-                create: () => new MultiplyModifier(2),
-                price: 10 + level * 2,
-                name: (m: Modifier) => m.name,
-                desc: (m: Modifier) => m.description
-            },
-            {
-                create: () => new NextAddModifier(3),
-                price: 8 + level,
-                name: (m: Modifier) => m.name,
-                desc: (m: Modifier) => m.description
-            },
-            {
-                create: () => new GlobalMultiplyModifier(1.5),
-                price: 15 + level * 2,
-                name: (m: Modifier) => m.name,
-                desc: (m: Modifier) => m.description
-            },
-            // New modifier types
-            {
-                create: () => new StackAddModifier(1),
-                price: 12 + level * 2,
-                name: (m: Modifier) => m.name,
-                desc: (m: Modifier) => m.description
-            },
-            {
-                create: () => new IfEvenNextMultiply(2),
-                price: 10 + level,
-                name: (m: Modifier) => m.name,
-                desc: (m: Modifier) => m.description
-            },
-            {
-                create: () => new IfHighNextAdd(4, 3),
-                price: 8 + level,
-                name: (m: Modifier) => m.name,
-                desc: (m: Modifier) => m.description
-            },
-            {
-                create: () => new IfMaxNextMultiply(3),
-                price: 14 + level * 2,
-                name: (m: Modifier) => m.name,
-                desc: (m: Modifier) => m.description
-            },
-            // Face upgrade modifier - randomly selects a face value to upgrade
-            {
-                create: () => new FaceUpgradeModifier(1),
-                price: 6 + level,
-                name: (m: Modifier) => m.name,
-                desc: (m: Modifier) => m.description
-            }
-        ];
-
-        const choice = types[Math.floor(Math.random() * types.length)];
-        const modifier = choice.create();
-
-        return {
-            type: 'modifier',
-            item: modifier,
-            name: choice.name(modifier),
-            description: choice.desc(modifier),
-            price: choice.price
-        };
+    createOffer(key: OfferKey, level: number): ShopItem {
+        if (key === 'faceUpgrade') {
+            return {
+                kind: 'faceUpgrade',
+                key,
+                amount: 1,
+                name: 'Face Upgrade +1',
+                description: 'Permanently raise one face of a die by 1',
+                price: faceUpgradePrice(level)
+            };
+        }
+        const offer = MODIFIER_OFFERS.find(o => o.key === key);
+        if (!offer) throw new Error(`Unknown offer: ${key}`);
+        const modifier = offer.create(level);
+        return { kind: 'modifier', key, modifier, name: modifier.name, description: modifier.description, price: offer.price(level) };
     }
 
-    private randomSpecialDie(level: number): ShopItem {
-        interface DieType {
-            create: () => Die;
-            name: string;
-            desc: string;
-            price: number;
-        }
-
-        const dieTypes: DieType[] = [
-            // Original dice
-            { create: () => new DieImpl(`even-${Date.now()}`, [2, 2, 4, 4, 6, 6]), name: 'Even Die', desc: 'Faces: 2,2,4,4,6,6', price: 12 },
-            { create: () => new DieImpl(`extreme-${Date.now()}`, [1, 1, 6, 6, 6, 6]), name: 'Extreme Die', desc: 'Faces: 1,1,6,6,6,6 (high risk, high reward)', price: 14 },
-            { create: () => new DieImpl(`quad-${Date.now()}`, [4, 4, 4, 4, 4, 4]), name: 'Quad Die', desc: 'All faces are 4 (consistent)', price: 10 },
-            // Special ability dice
-            { create: () => new DoubleRollDie(`double-${Date.now()}`), name: 'Double Roll Die', desc: 'Rolls twice, takes higher', price: 20 },
-            { create: () => new CopyDie(`copy-${Date.now()}`), name: 'Copy Die', desc: 'Copies previous die value', price: 18 },
-            { create: () => new ChainDie(`chain-${Date.now()}`), name: 'Chain Die', desc: 'Standard die + Next+2 built-in', price: 16 }
-        ];
-
-        const choice = dieTypes[Math.floor(Math.random() * dieTypes.length)];
-
-        return {
-            type: 'die',
-            die: choice.create(),
-            name: choice.name,
-            description: choice.desc,
-            price: choice.price + level * 2
-        };
+    createDieOffer(dieKind: DieKind, level: number): ShopItem {
+        const entry = SPECIAL_DICE.find(e => e.kind === dieKind);
+        if (!entry) throw new Error(`Unknown special die: ${dieKind}`);
+        return { kind: 'die', key: dieKind, dieKind, name: entry.name, description: entry.description, price: entry.basePrice + level };
     }
 }

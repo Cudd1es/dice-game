@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Dice Roguelike</title>
-    <link rel="stylesheet" href="/src/style.css">
+    <link rel="icon" href="data:,">
 </head>
 <body>
     <div id="game-container">
@@ -12,10 +12,12 @@
             <h1>Dice Roguelike</h1>
             <div id="stats">
                 <span id="level-display">Level: 1</span>
-                <span id="gold-display">Gold: 0</span>
-                <span id="target-display">Target: 10</span>
+                <span id="gold-display">Gold: 10</span>
+                <span id="target-display">Target: 8</span>
+                <span id="rerolls-display">Rerolls: 2</span>
             </div>
         </header>
+        <div id="boss-banner" class="hidden"></div>
         <main id="game-area">
             <div id="dice-tray"></div>
             <div id="arrangement-zone"></div>
@@ -24,6 +26,7 @@
         </main>
         <footer id="game-controls">
             <button id="roll-btn">Roll Dice</button>
+            <button id="reroll-btn" disabled>Reroll Selected (2)</button>
             <button id="confirm-btn" disabled>Confirm Arrangement</button>
         </footer>
     </div>

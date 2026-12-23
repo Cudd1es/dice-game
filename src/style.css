@@ -154,6 +154,8 @@ body {
 #dice-tray,
 #arrangement-zone {
     display: flex;
+    flex-wrap: wrap;
+    row-gap: 2rem;
     gap: 1rem;
     justify-content: center;
     align-items: center;
@@ -217,14 +219,6 @@ body {
     cursor: pointer;
 }
 
-.die.arranged:hover::after {
-    content: 'Click to return';
-    position: absolute;
-    bottom: -28px;
-    font-size: 0.7rem;
-    color: var(--text-secondary);
-    white-space: nowrap;
-}
 
 /* Drag and drop styles */
 .die.dragging {
@@ -572,4 +566,87 @@ body {
 .cancel-btn:hover {
     border-color: var(--text-primary);
     color: var(--text-primary);
+}
+.die.drop-right::after {
+    right: -10px;
+}
+
+/* Locked board (rolling, resolving, shop) */
+#dice-tray.locked .die,
+#arrangement-zone.locked .die {
+    cursor: default;
+}
+
+#dice-tray.locked .die:hover,
+#arrangement-zone.locked .die:hover {
+    transform: none;
+}
+
+.die .kind-label {
+    position: absolute;
+    top: 3px;
+    left: 0;
+    right: 0;
+    text-align: center;
+    font-size: 0.55rem;
+    font-weight: normal;
+    color: var(--text-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+}
+
+.die.kind-copy .die-value {
+    color: var(--accent-glow);
+}
+
+.mod-badge {
+    max-width: 90px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#boss-banner {
+    margin: 0.5rem 0;
+    padding: 0.6rem 1rem;
+    border-radius: 8px;
+    background: rgba(239, 68, 68, 0.15);
+    border: 1px solid var(--danger);
+    color: var(--text-primary);
+    text-align: center;
+    font-weight: bold;
+}
+
+.resolution-outcome {
+    margin-top: 0.75rem;
+    padding: 0.5rem;
+    border-radius: 6px;
+    text-align: center;
+    font-weight: bold;
+}
+
+.resolution-outcome.won {
+    color: var(--success);
+}
+
+.resolution-outcome.lost {
+    color: var(--danger);
+}
+
+.shop-message {
+    min-height: 1.2em;
+    color: var(--gold);
+    font-size: 0.9rem;
+}
+
+.sold-out {
+    color: var(--text-secondary);
+    font-style: italic;
+    padding: 1rem;
+}
+
+.die-faces {
+    width: 100%;
+    color: var(--text-secondary);
+    font-size: 0.75rem;
 }
